@@ -1,21 +1,94 @@
-import { useEffect, useRef, useState } from "react";
-import { Play } from "lucide-react";
-import { company, media, showreel, zones } from "@/lib/data";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { paths } from "@/constants/routes";
+import { media, properties, propertyBySlug, propertyTypes, typeLabels, zoneByKey, zones, type Property } from "@/lib/data";
 import { useLang } from "@/lib/i18n";
 import { gsap, introDone, reducedMotion } from "@/lib/motion";
-import { SplitText } from "@/components/fx/SplitText";
 import { MediaView } from "@/components/site/MediaView";
-import { Container } from "@/components/site/primitives";
-import { SearchBar } from "@/components/site/SearchBar";
-import { VideoModal } from "@/components/site/VideoModal";
+import { budgets } from "@/components/site/SearchBar";
+
+const featured = ["vile-moderne-me-pishine-farke", "vile-dykateshe-lunder", "apartament-2-1-komuna-parisit"]
+  .map(propertyBySlug)
+  .filter((p): p is Property => Boolean(p));
+
+/** "€890k", "€1.15M" — compact enough for the glass cards. */
+const shortPrice = (n: number) => (n >= 1_000_000 ? `€${+(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `€${Math.round(n / 1000)}k` : `€${n}`);
+
+const glass = "border border-white/30 bg-white/15 backdrop-blur-[18px] backdrop-saturate-[1.2]";
+
+/** Glass search pill: on phones only the location field shows, the rest join from `sm` up. */
+function GlassSearch() {
+  const { t, tr } = useLang();
+  const navigate = useNavigate();
+  const [zone, setZone] = useState("");
+  const [type, setType] = useState("");
+  const [max, setMax] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const params = new URLSearchParams({ qellimi: "shitje" });
+    if (zone) params.set("zona", zone);
+    if (type) params.set("tipi", type);
+    if (max) params.set("max", max);
+    navigate(`${paths.properties}?${params}`);
+  };
+
+  const field = "w-full cursor-pointer appearance-none truncate bg-transparent text-[15px] font-medium text-paper outline-none [&>option]:text-ink";
+  const label = "block text-[10.5px] font-semibold tracking-[0.16em] uppercase opacity-75";
+
+  return (
+    <form onSubmit={submit} data-hero-search className={`mt-6 flex w-full max-w-[640px] items-center rounded-full p-1.5 sm:mt-7 ${glass}`}>
+      <label className="min-w-0 flex-1 px-5 py-1.5 sm:border-r sm:border-white/25">
+        <span className={label}>{t("Zona", "Location")}</span>
+        <select className={field} value={zone} onChange={(e) => setZone(e.target.value)}>
+          <option value="">{t("Të gjitha zonat", "All areas")}</option>
+          {zones.map((z) => (
+            <option key={z.key} value={z.key}>
+              {tr(z.name)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="hidden min-w-0 flex-1 border-r border-white/25 px-5 py-1.5 sm:block">
+        <span className={label}>{t("Tipi", "Type")}</span>
+        <select className={field} value={type} onChange={(e) => setType(e.target.value)}>
+          <option value="">{t("Çdo tip", "Any type")}</option>
+          {propertyTypes.map((pt) => (
+            <option key={pt} value={pt}>
+              {tr(typeLabels[pt])}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="hidden min-w-0 flex-1 px-5 py-1.5 sm:block">
+        <span className={label}>{t("Buxheti", "Budget")}</span>
+        <select className={field} value={max} onChange={(e) => setMax(e.target.value)}>
+          <option value="">{t("Çdo buxhet", "Any budget")}</option>
+          {budgets.shitje.map((b) => (
+            <option key={b} value={b}>
+              {t("Deri në", "Up to")} {shortPrice(b)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="submit"
+        aria-label={t("Kërko", "Search")}
+        className="group grid size-12 flex-none place-items-center rounded-full bg-paper text-ink transition-colors hover:bg-clay hover:text-paper sm:size-14"
+      >
+        <ArrowRight className="size-5 transition-transform duration-500 group-hover:translate-x-0.5" />
+      </button>
+    </form>
+  );
+}
 
 /**
- * Full-screen video hero. On load the footage settles from a zoom; on scroll the whole stage
- * tips back in 3D and shrinks into a rounded card while the headline lifts away.
+ * Hero, version B: the footage sits in an inset rounded card. On load the card opens out from a
+ * clip and the headline rises line by line; on scroll the card eases back while the copy lifts away.
  */
 export function Hero() {
   const { t, tr } = useLang();
-  const [reel, setReel] = useState<string | null>(null);
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -23,15 +96,30 @@ export function Hero() {
     if (!el || reducedMotion()) return;
     let cancelled = false;
     const ctx = gsap.context(() => {
-      gsap.set("[data-hero-media]", { scale: 1.25 });
+      gsap.set("[data-hero-media]", { scale: 1.12 });
+      gsap.set("[data-hero-line]", { yPercent: 110 });
       gsap
         .timeline({ scrollTrigger: { trigger: el, start: "top top", end: "bottom top", scrub: true } })
-        .to("[data-stage]", { scale: 0.86, rotateX: 18, borderRadius: "2.5rem", ease: "none" }, 0)
-        .to("[data-hero-copy]", { yPercent: -40, autoAlpha: 0, ease: "none" }, 0);
+        .to("[data-card]", { scale: 0.92, ease: "none" }, 0)
+        .to("[data-hero-copy], [data-hero-featured]", { yPercent: -25, autoAlpha: 0, ease: "none" }, 0);
     }, el);
+
     introDone.then(() => {
-      if (!cancelled) ctx.add(() => gsap.to("[data-hero-media]", { scale: 1, duration: 2.6, ease: "expo.out" }));
+      if (cancelled) return;
+      ctx.add(() => {
+        gsap
+          .timeline({ defaults: { ease: "expo.out" } })
+          .fromTo("[data-card]", { clipPath: "inset(6% 6% 6% 6% round 40px)" }, { clipPath: "inset(0% 0% 0% 0% round 0px)", duration: 1.5, ease: "expo.inOut" }, 0)
+          .to("[data-hero-media]", { scale: 1, duration: 5, ease: "power2.out" }, 0)
+          .from("[data-hero-chip]", { y: -16, autoAlpha: 0, duration: 1 }, 0.6)
+          .from("[data-hero-eyebrow]", { y: 14, autoAlpha: 0, duration: 1 }, 0.7)
+          .to("[data-hero-line]", { yPercent: 0, duration: 1.3, stagger: 0.12 }, 0.75)
+          .from("[data-hero-search], [data-hero-mini]", { y: 30, autoAlpha: 0, duration: 1.1, stagger: 0.1 }, 1.15)
+          .from("[data-hero-featured]", { x: 40, autoAlpha: 0, duration: 1.2 }, 1.3)
+          .from("[data-hero-row]", { y: 14, autoAlpha: 0, duration: 0.9, stagger: 0.1 }, 1.5);
+      });
     });
+
     return () => {
       cancelled = true;
       ctx.revert();
@@ -40,75 +128,89 @@ export function Hero() {
 
   return (
     <>
-      <section
-        ref={section}
-        className="relative flex min-h-svh flex-col justify-end overflow-hidden bg-ink pt-28 pb-8 text-paper [perspective:1400px] sm:pb-12"
-      >
-        <div data-stage className="absolute inset-0 origin-[50%_100%] overflow-hidden will-change-transform">
-          <div data-parallax="8" className="absolute -inset-y-[10%] inset-x-0">
-            <MediaView
-              item={{ image: media("city-aerial.jpg"), video: media("city-aerial.mp4") }}
-              alt={t("Pamje nga ajri e qytetit", "Aerial view of the city")}
-              eager
-              data-hero-media=""
-              className="size-full object-cover"
-            />
-          </div>
-          <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/35 to-ink/40" />
-          <div className="absolute inset-0 bg-[radial-gradient(70%_60%_at_80%_20%,rgba(192,98,58,0.28),transparent_70%)]" />
-        </div>
+      <section ref={section} className="relative h-svh min-h-[640px] bg-cream p-2.5 sm:p-3.5">
+        <div
+          data-card
+          className="relative size-full overflow-hidden rounded-[26px] bg-[#cfc6b8] text-paper will-change-transform sm:rounded-[30px]"
+        >
+          <MediaView
+            item={{ image: media("beach-villa.jpg"), video: media("beach-villa.mp4") }}
+            alt={t("Vilë moderne buzë detit", "Modern beachfront villa")}
+            eager
+            data-hero-media=""
+            className="absolute inset-0 size-full object-cover brightness-[1.16] contrast-[1.04] saturate-[1.06]"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(23,22,20,.28)_0%,rgba(23,22,20,0)_22%,rgba(23,22,20,0)_45%,rgba(23,22,20,.62)_100%)]" />
 
-        <Container className="relative">
-          <div data-hero-copy className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-4xl">
-              <span className="eyebrow animate-[fade-in_1s_ease_both] text-paper/80">{tr(company.tagline)}</span>
-              <h1 className="mt-6 font-serif text-[clamp(2.9rem,8vw,7.5rem)] leading-[0.95] font-light tracking-tight">
-                <SplitText
-                  trigger="load"
-                  text={t("Shtëpinë tuaj të radhës,\n*shikojeni* para se ta vizitoni.", "Your next home —\n*see it* before you visit.")}
-                />
-              </h1>
-              <p data-reveal data-delay="0.5" className="mt-8 max-w-xl text-base leading-relaxed text-paper/75 sm:text-lg">
-                {t(
-                  "Apartamente, vila dhe zyra në Tiranë — secila me video tour të plotë, që të humbni kohë vetëm për pronat që ju pëlqejnë vërtet.",
-                  "Apartments, villas and offices in Tirana — each with a full video tour, so you only spend time on the homes you truly love.",
-                )}
-              </p>
+          {/* Live-listings chip */}
+          <div
+            data-hero-chip
+            className={`absolute top-[70px] left-4 z-10 flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium sm:top-24 sm:right-6 sm:left-auto ${glass}`}
+          >
+            <span className="size-[7px] rounded-full bg-[#7ee0a1] shadow-[0_0_0_4px_rgba(126,224,161,.25)]" />
+            {t(`${properties.length} prona të reja këtë javë`, `${properties.length} new homes this week`)}
+          </div>
+
+          {/* Headline + search */}
+          <div data-hero-copy className="absolute inset-x-5 bottom-5 z-10 sm:inset-x-auto sm:bottom-11 sm:left-11 sm:w-[min(780px,62vw)]">
+            <div data-hero-eyebrow className="text-[12.5px] font-semibold tracking-[0.24em] uppercase opacity-90">
+              Tirana · Durrës · Golem
             </div>
+            <h1 className="mt-4 font-serif text-[clamp(3.2rem,7.4vw,7rem)] leading-[0.95] font-light tracking-[-0.04em]">
+              <span className="block overflow-hidden pb-[0.08em]">
+                <span data-hero-line className="inline-block">
+                  {t("Gjeni shtëpinë", "Find the home")}
+                </span>
+              </span>
+              <span className="block overflow-hidden pb-[0.08em]">
+                <span data-hero-line className="inline-block">
+                  {t("që ndihet si ", "that feels like ")}
+                  <em>{t("e juaja.", "yours.")}</em>
+                </span>
+              </span>
+            </h1>
 
-            <button
-              onClick={() => setReel(showreel)}
-              data-magnetic
-              className="group flex shrink-0 items-center gap-4 self-start text-left lg:self-auto"
-            >
-              <span className="relative flex size-20 items-center justify-center rounded-full bg-paper text-ink transition-transform duration-500 group-hover:scale-110">
-                <span className="absolute inset-0 animate-ping rounded-full bg-paper/30 [animation-duration:2.4s]" />
-                {/* Rotating caption ring */}
-                <svg viewBox="0 0 100 100" className="absolute -top-5 -left-5 size-30 max-w-none animate-[spin_14s_linear_infinite] text-paper/70" aria-hidden>
-                  <defs>
-                    <path id="hero-ring" d="M50,50 m-42,0 a42,42 0 1,1 84,0 a42,42 0 1,1 -84,0" />
-                  </defs>
-                  <text fontSize="8.5" letterSpacing="3" fill="currentColor">
-                    <textPath href="#hero-ring">{t("SHIKONI VIDEON · TIRANA NGA LART · ", "WATCH THE FILM · TIRANA FROM ABOVE · ")}</textPath>
-                  </text>
-                </svg>
-                <Play className="relative size-6 fill-current" />
-              </span>
-              <span className="ml-4 text-sm">
-                <span className="block font-semibold">{t("Shikoni videon", "Watch the film")}</span>
-                <span className="text-paper/60">{t("Tirana nga lart · 0:30", "Tirana from above · 0:30")}</span>
-              </span>
-            </button>
+            <GlassSearch />
+
+            {/* Phones: featured homes as three mini cards */}
+            <div data-hero-mini className="mt-3.5 flex gap-2 sm:hidden">
+              {featured.map((p) => (
+                <Link key={p.slug} to={paths.property(p.slug)} className={`flex flex-1 flex-col gap-1.5 rounded-2xl p-2 text-xs ${glass}`}>
+                  <img src={p.cover.image} alt="" className="h-16 w-full rounded-[11px] object-cover" />
+                  <b className="truncate font-serif text-sm font-normal">{tr(zoneByKey[p.zone].name)}</b>
+                  {shortPrice(p.price)}
+                </Link>
+              ))}
+            </div>
           </div>
 
-          <div data-reveal data-delay="0.7" className="mt-12">
-            <SearchBar />
+          {/* Desktop: featured homes panel */}
+          <div data-hero-featured className={`absolute right-6 bottom-6 z-10 hidden w-[330px] rounded-3xl p-4 lg:block ${glass}`}>
+            <div className="flex justify-between text-xs font-semibold tracking-[0.16em] uppercase opacity-90">
+              <span>{t("Të përzgjedhura", "Featured")}</span>
+              <span>01 — 0{featured.length}</span>
+            </div>
+            {featured.map((p) => (
+              <Link
+                key={p.slug}
+                to={paths.property(p.slug)}
+                data-hero-row
+                className="mt-3 flex items-center gap-3 rounded-2xl bg-white/12 p-2 transition-colors hover:bg-white/22"
+              >
+                <img src={p.cover.image} alt="" className="size-[58px] flex-none rounded-xl object-cover" />
+                <span className="min-w-0">
+                  <strong className="block truncate font-serif text-[17px] font-normal">{tr(zoneByKey[p.zone].name)}</strong>
+                  <span className="block truncate text-[13px] opacity-85">
+                    {tr(typeLabels[p.type])} · {p.layout}
+                  </span>
+                </span>
+                <em className="ml-auto text-sm font-semibold not-italic">{shortPrice(p.price)}</em>
+              </Link>
+            ))}
+            <Link to={paths.properties} className="mt-3 block text-center text-[13px] font-semibold opacity-95 hover:opacity-100">
+              {t(`Shikoni të ${properties.length} pronat →`, `View all ${properties.length} homes →`)}
+            </Link>
           </div>
-        </Container>
-
-        {/* Scroll cue */}
-        <div aria-hidden className="absolute bottom-0 left-1/2 hidden h-16 w-px overflow-hidden bg-paper/15 lg:block">
-          <span className="block size-full animate-scroll-line bg-paper" />
         </div>
       </section>
 
@@ -123,8 +225,6 @@ export function Hero() {
           ))}
         </div>
       </div>
-
-      <VideoModal src={reel} title={t("Tirana nga lart", "Tirana from above")} onClose={() => setReel(null)} />
     </>
   );
 }
